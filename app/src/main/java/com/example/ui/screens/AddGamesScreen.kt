@@ -359,15 +359,15 @@ private fun InstalledAppToggleCard(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = colors.onAccent
+                            tint = colors.ctaGreen
                         )
                     }
                 } else null,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.ctaGreen,
-                    checkedTrackColor = colors.ctaGreen.copy(alpha = 0.35f),
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = colors.ctaGreen,
                     checkedBorderColor = colors.ctaGreen,
-                    uncheckedThumbColor = colors.textSecondary,
+                    uncheckedThumbColor = if (colors.isDark) colors.textSecondary else Color(0xFF64748B),
                     uncheckedTrackColor = colors.surfaceElevated,
                     uncheckedBorderColor = colors.border
                 )

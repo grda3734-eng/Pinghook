@@ -22,6 +22,7 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("PingHook", appName)
+    assertEquals("com.rezacompany.pinghook", context.packageName)
   }
 
   @Test

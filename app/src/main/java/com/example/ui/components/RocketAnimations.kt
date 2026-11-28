@@ -120,12 +120,13 @@ fun RocketLaunchAnimation(
 
         // Speed star streaks moving downward
         val streakOffsets = listOf(-0.55f, -0.28f, 0.28f, 0.55f)
+        val starAlphaBase = if (colors.isDark) 0.45f else 0.72f
         streakOffsets.forEachIndexed { idx, xFactor ->
             val phase = (starOffset + idx * 0.25f) % 1f
             val sx = cx + xFactor * (ringRadius * 0.72f)
             val sy = cy - ringRadius * 0.55f + phase * (ringRadius * 1.1f)
             drawLine(
-                color = colors.accent.copy(alpha = 0.45f * (1f - phase)),
+                color = colors.accent.copy(alpha = starAlphaBase * (1f - phase)),
                 start = Offset(sx, sy),
                 end = Offset(sx, sy + 14.dp.toPx()),
                 strokeWidth = 2.dp.toPx(),
@@ -153,7 +154,7 @@ fun RocketLaunchAnimation(
         drawPath(
             path = outerFlame,
             brush = Brush.verticalGradient(
-                colors = listOf(colors.ctaGreen, colors.accent.copy(alpha = 0.2f))
+                colors = listOf(colors.ctaGreen, colors.accent.copy(alpha = if (colors.isDark) 0.2f else 0.45f))
             )
         )
 
@@ -167,7 +168,10 @@ fun RocketLaunchAnimation(
             )
             close()
         }
-        drawPath(innerFlame, color = Color.White.copy(alpha = 0.85f))
+        drawPath(
+            path = innerFlame,
+            color = if (colors.isDark) Color.White.copy(alpha = 0.85f) else Color(0xFFFDE047)
+        )
 
         // Left & right rocket fins
         val leftFin = Path().apply {
@@ -197,8 +201,17 @@ fun RocketLaunchAnimation(
         drawPath(
             path = bodyPath,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFF3F6FA), Color(0xFFC5D0E0))
+                colors = if (colors.isDark) {
+                    listOf(Color(0xFFF3F6FA), Color(0xFFC5D0E0))
+                } else {
+                    listOf(Color(0xFFCBD5E1), Color(0xFF64748B))
+                }
             )
+        )
+        drawPath(
+            path = bodyPath,
+            color = if (colors.isDark) Color(0xFF94A3B8).copy(alpha = 0.4f) else Color(0xFF1E293B),
+            style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
         )
 
         // Nose cone highlight
@@ -213,7 +226,7 @@ fun RocketLaunchAnimation(
 
         // Rocket window
         drawCircle(
-            color = colors.background,
+            color = if (colors.isDark) colors.background else Color(0xFF0F172A),
             radius = 7.dp.toPx(),
             center = Offset(cx, ry - 4.dp.toPx())
         )
@@ -225,7 +238,7 @@ fun RocketLaunchAnimation(
 
         // Nozzle
         drawRoundRect(
-            color = Color(0xFF394252),
+            color = if (colors.isDark) Color(0xFF394252) else Color(0xFF1E293B),
             topLeft = Offset(cx - 9.dp.toPx(), ry + 22.dp.toPx()),
             size = Size(18.dp.toPx(), 5.dp.toPx()),
             cornerRadius = CornerRadius(2.dp.toPx())

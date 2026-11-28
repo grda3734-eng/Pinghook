@@ -4,6 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,11 +16,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,9 +42,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +64,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -286,7 +301,9 @@ fun EmptyGamepadHero(
                 modifier = Modifier
                     .size(104.dp)
                     .clip(CircleShape)
-                    .background(colors.cardSurface.copy(alpha = 0.7f))
+                    .background(
+                        if (colors.isDark) colors.cardSurface.copy(alpha = 0.7f) else colors.cardSurface
+                    )
                     .border(1.5.dp, colors.border, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -328,6 +345,129 @@ fun EmptyGamepadHero(
             color = colors.textSecondary
         )
     }
+}
+
+data class SegmentedOption<T>(
+    val value: T,
+    val label: String,
+    val testTag: String
+)
+
+@Composable
+fun <T> AnimatedSegmentedSelector(
+    options: List<SegmentedOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    pillColor: Color = LocalPingHookColors.current.accent,
+    height: Dp = 36.dp,
+    horizontalPadding: Dp = 6.dp,
+    textStyle: TextStyle = MaterialTheme.typography.labelSmall
+) {
+    val colors = LocalPingHookColors.current
+    if (options.isEmpty()) return
+    val selectedIndex = options.indexOfFirst { it.value == selected }.coerceAtLeast(0)
+    val animatedPillColor by animateColorAsState(
+        targetValue = pillColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "segmented_pill_color"
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.border)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .padding(3.dp)
+                .height(height)
+        ) {
+            val segmentWidth = maxWidth / options.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "segmented_pill_offset"
+            )
+
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(animatedPillColor)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEach { option ->
+                    val isSelected = option.value == selected
+                    val textColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.onAccent else colors.textSecondary,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "segmented_text_color"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable { onSelect(option.value) }
+                            .testTag(option.testTag),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = textStyle,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = horizontalPadding)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun pingHookSwitchColors(): SwitchColors {
+    val colors = LocalPingHookColors.current
+    return SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = colors.ctaGreen,
+        checkedBorderColor = colors.ctaGreen,
+        uncheckedThumbColor = if (colors.isDark) colors.textSecondary else Color(0xFF64748B),
+        uncheckedTrackColor = colors.surfaceElevated,
+        uncheckedBorderColor = colors.border
+    )
+}
+
+@Composable
+fun pingHookTextFieldColors(): TextFieldColors {
+    val colors = LocalPingHookColors.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        focusedBorderColor = colors.ctaGreen,
+        unfocusedBorderColor = colors.border,
+        focusedLabelColor = colors.ctaGreen,
+        unfocusedLabelColor = colors.textSecondary,
+        cursorColor = colors.ctaGreen,
+        errorBorderColor = colors.error,
+        errorLabelColor = colors.error,
+        errorTextColor = colors.textPrimary
+    )
 }
 
 @Composable

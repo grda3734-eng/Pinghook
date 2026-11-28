@@ -58,7 +58,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,12 +90,19 @@ import com.example.data.model.DnsServerProfile
 import com.example.data.model.LanguageOption
 import com.example.data.model.ThemeMode
 import com.example.permissions.PermissionHelper
+import com.example.ui.components.AnimatedSegmentedSelector
 import com.example.ui.components.PermissionRationaleDialog
 import com.example.ui.components.RelayManagerDialog
+import com.example.ui.components.SegmentedOption
+import com.example.ui.components.pingHookSwitchColors
+import com.example.ui.components.pingHookTextFieldColors
 import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.ElectricPurpleLight
 import com.example.ui.theme.LocalPingHookColors
 import com.example.ui.theme.NeonMintGreen
+import com.example.ui.theme.NeonMintGreenLight
 import com.example.ui.theme.NeonTealCyan
+import com.example.ui.theme.NeonTealCyanLight
 import com.example.vpn.PingHookTileService
 import kotlinx.coroutines.launch
 
@@ -193,7 +199,7 @@ fun SettingsScreen(
 
             // Section 1: Appearance & Language
             SettingsGroupCard(title = stringResource(R.string.section_appearance_language)) {
-                // App Theme
+                // App Theme with animated sliding pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,7 +207,12 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Palette,
                             contentDescription = null,
@@ -212,42 +223,37 @@ fun SettingsScreen(
                         Text(
                             text = stringResource(R.string.app_theme),
                             style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.surfaceElevated,
-                        border = BorderStroke(1.dp, colors.border)
-                    ) {
-                        Row(modifier = Modifier.padding(3.dp)) {
-                            val options = listOf(
-                                ThemeMode.DARK to stringResource(R.string.theme_dark),
-                                ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                ThemeMode.SYSTEM to stringResource(R.string.theme_system)
-                            )
-                            options.forEach { (mode, label) ->
-                                val selected = settings.themeMode == mode
-                                Surface(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { onThemeModeChange(mode) }
-                                        .testTag("theme_${mode.storageKey}"),
-                                    shape = CircleShape,
-                                    color = if (selected) colors.accent else Color.Transparent
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) colors.onAccent else colors.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    val themeOptions = listOf(
+                        SegmentedOption(
+                            value = ThemeMode.DARK,
+                            label = stringResource(R.string.theme_dark),
+                            testTag = "theme_${ThemeMode.DARK.storageKey}"
+                        ),
+                        SegmentedOption(
+                            value = ThemeMode.LIGHT,
+                            label = stringResource(R.string.theme_light),
+                            testTag = "theme_${ThemeMode.LIGHT.storageKey}"
+                        ),
+                        SegmentedOption(
+                            value = ThemeMode.SYSTEM,
+                            label = stringResource(R.string.theme_system),
+                            testTag = "theme_${ThemeMode.SYSTEM.storageKey}"
+                        )
+                    )
+                    AnimatedSegmentedSelector(
+                        options = themeOptions,
+                        selected = settings.themeMode,
+                        onSelect = onThemeModeChange,
+                        modifier = Modifier.width(204.dp),
+                        height = 34.dp,
+                        horizontalPadding = 4.dp
+                    )
                 }
 
                 HorizontalDivider(
@@ -280,19 +286,19 @@ fun SettingsScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AccentSwatch(
-                            swatchColor = NeonTealCyan,
+                            swatchColor = if (colors.isDark) NeonTealCyan else NeonTealCyanLight,
                             selected = settings.accentOption == AccentOption.TEAL_CYAN,
                             onClick = { onAccentOptionChange(AccentOption.TEAL_CYAN) },
                             testTag = "accent_cyan"
                         )
                         AccentSwatch(
-                            swatchColor = NeonMintGreen,
+                            swatchColor = if (colors.isDark) NeonMintGreen else NeonMintGreenLight,
                             selected = settings.accentOption == AccentOption.NEON_GREEN,
                             onClick = { onAccentOptionChange(AccentOption.NEON_GREEN) },
                             testTag = "accent_green"
                         )
                         AccentSwatch(
-                            swatchColor = ElectricPurple,
+                            swatchColor = if (colors.isDark) ElectricPurple else ElectricPurpleLight,
                             selected = settings.accentOption == AccentOption.ELECTRIC_PURPLE,
                             onClick = { onAccentOptionChange(AccentOption.ELECTRIC_PURPLE) },
                             testTag = "accent_purple"
@@ -881,12 +887,7 @@ private fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = colors.ctaGreen,
-                uncheckedThumbColor = colors.textSecondary,
-                uncheckedTrackColor = colors.surfaceElevated
-            )
+            colors = pingHookSwitchColors()
         )
     }
 }
@@ -917,7 +918,7 @@ private fun AccentSwatch(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = Color(0xFF071A13),
+                tint = if (colors.isDark && swatchColor != ElectricPurple) Color(0xFF071A13) else Color.White,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -952,11 +953,13 @@ private fun CustomDnsManagerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val textFieldColors = pingHookTextFieldColors()
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.dns_name_hint)) },
                     singleLine = true,
+                    colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -964,6 +967,7 @@ private fun CustomDnsManagerDialog(
                     onValueChange = { dohUrl = it },
                     label = { Text(stringResource(R.string.dns_doh_hint)) },
                     singleLine = true,
+                    colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -971,6 +975,7 @@ private fun CustomDnsManagerDialog(
                     onValueChange = { dotHost = it },
                     label = { Text(stringResource(R.string.dns_dot_hint)) },
                     singleLine = true,
+                    colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -978,6 +983,7 @@ private fun CustomDnsManagerDialog(
                     onValueChange = { primaryIp = it },
                     label = { Text(stringResource(R.string.dns_ip_hint)) },
                     singleLine = true,
+                    colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
 

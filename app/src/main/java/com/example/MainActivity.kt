@@ -10,10 +10,15 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,10 +34,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
@@ -50,9 +58,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,11 +83,9 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.LanguageOption
@@ -87,11 +98,11 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LocalPingHookColors
 import com.example.ui.theme.PingHookTheme
 import com.example.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 object PingHookRoutes {
-    const val HOME = "home"
-    const val SETTINGS = "settings"
+    const val MAIN_TABS = "main_tabs"
     const val ADD_GAMES = "add_games"
     const val GAME_DETAIL = "game_detail/{packageName}"
     const val CONNECTING = "connecting/{packageName}"
@@ -128,7 +139,7 @@ class MainActivity : ComponentActivity() {
                 if (settings.languageOption == LanguageOption.AUTO) {
                     systemLocale
                 } else {
-                    Locale(settings.languageOption.code)
+                    Locale.forLanguageTag(settings.languageOption.code)
                 }
             }
 
@@ -195,49 +206,168 @@ fun PingHookRootNavigation(
     viewModel: MainViewModel
 ) {
     val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val games by viewModel.games.collectAsStateWithLifecycle()
-    val allSavedGames by viewModel.allSavedGames.collectAsStateWithLifecycle()
-    val homeSearchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
-    val sortMode by viewModel.sortMode.collectAsStateWithLifecycle()
-    val tunnelState by viewModel.tunnelState.collectAsStateWithLifecycle()
-    val addGamesState by viewModel.addGamesState.collectAsStateWithLifecycle()
-    val customDnsProfiles by viewModel.customDnsProfiles.collectAsStateWithLifecycle()
-    val metricsByPackage by viewModel.metricsByPackage.collectAsStateWithLifecycle()
-    val transportType by viewModel.transportType.collectAsStateWithLifecycle()
-    val regionPingsByPackage by viewModel.regionPingsByPackage.collectAsStateWithLifecycle()
-    val isScanningRegions by viewModel.isScanningRegions.collectAsStateWithLifecycle()
-    val dnsRaceResults by viewModel.dnsRaceResults.collectAsStateWithLifecycle()
-    val isRacingDns by viewModel.isRacingDns.collectAsStateWithLifecycle()
-    val relayProfiles by viewModel.relayProfiles.collectAsStateWithLifecycle()
+    var savedTabPage by rememberSaveable { mutableIntStateOf(0) }
 
     val colors = LocalPingHookColors.current
     val context = LocalContext.current
-    val showMainNav = currentRoute == PingHookRoutes.HOME || currentRoute == PingHookRoutes.SETTINGS
+
+    NavHost(
+        navController = navController,
+        startDestination = PingHookRoutes.MAIN_TABS,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        composable(PingHookRoutes.MAIN_TABS) {
+            MainTabsScreen(
+                viewModel = viewModel,
+                initialPage = savedTabPage,
+                onPageSettled = { savedTabPage = it },
+                onAddGamesClick = {
+                    navController.navigate(PingHookRoutes.ADD_GAMES)
+                },
+                onGameClick = { pkg ->
+                    navController.navigate(PingHookRoutes.gameDetail(pkg))
+                },
+                onStopTunnelClick = {
+                    viewModel.stopTunnel(context)
+                }
+            )
+        }
+
+        composable(PingHookRoutes.ADD_GAMES) {
+            val addGamesState by viewModel.addGamesState.collectAsStateWithLifecycle()
+            AddGamesScreen(
+                uiState = addGamesState,
+                onLoadApps = viewModel::loadInstalledApps,
+                onSearchChange = viewModel::updateAddGamesSearch,
+                onFilterChange = viewModel::setGamesOnlyFilter,
+                onToggleApp = viewModel::toggleAppSelection,
+                onSaveSelected = {
+                    viewModel.saveSelectedGames {
+                        navController.popBackStack()
+                    }
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = PingHookRoutes.GAME_DETAIL,
+            arguments = listOf(navArgument("packageName") { type = NavType.StringType })
+        ) { entry ->
+            val pkg = entry.arguments?.getString("packageName").orEmpty()
+            val game by viewModel.observeGame(pkg).collectAsStateWithLifecycle(initialValue = null)
+            val metricsByPackage by viewModel.metricsByPackage.collectAsStateWithLifecycle()
+            val customDnsProfiles by viewModel.customDnsProfiles.collectAsStateWithLifecycle()
+            val regionPingsByPackage by viewModel.regionPingsByPackage.collectAsStateWithLifecycle()
+            val isScanningRegions by viewModel.isScanningRegions.collectAsStateWithLifecycle()
+            val dnsRaceResults by viewModel.dnsRaceResults.collectAsStateWithLifecycle()
+            val isRacingDns by viewModel.isRacingDns.collectAsStateWithLifecycle()
+            val relayProfiles by viewModel.relayProfiles.collectAsStateWithLifecycle()
+            val tunnelState by viewModel.tunnelState.collectAsStateWithLifecycle()
+
+            val liveMetrics = metricsByPackage[pkg]
+            val regionPings = regionPingsByPackage[pkg].orEmpty()
+
+            GameDetailScreen(
+                game = game,
+                liveMetrics = liveMetrics,
+                customDnsProfiles = customDnsProfiles,
+                regionPings = regionPings,
+                isScanningRegions = isScanningRegions,
+                dnsRaceResults = dnsRaceResults,
+                isRacingDns = isRacingDns,
+                relayProfiles = relayProfiles,
+                tunnelState = tunnelState,
+                onTestPing = viewModel::runPingTest,
+                onScanRegions = viewModel::scanRegions,
+                onRaceDns = viewModel::raceAllDns,
+                onSelectDns = viewModel::updateGameDnsPreset,
+                onSelectProtocol = viewModel::updateGameProtocol,
+                onToggleIsolated = viewModel::updateGameIsolatedTunnel,
+                onToggleSplitDns = viewModel::updateGameSplitDns,
+                onSelectRelay = viewModel::updateGameRelay,
+                onDeleteGame = { deletedPkg ->
+                    viewModel.removeGame(deletedPkg) {
+                        navController.popBackStack()
+                    }
+                },
+                onStartTunnelConfirmed = { targetPkg ->
+                    viewModel.startConnectingAndLaunchTunnel(context, targetPkg)
+                    navController.navigate(PingHookRoutes.connecting(targetPkg))
+                },
+                onStopTunnel = { viewModel.stopTunnel(context) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = PingHookRoutes.CONNECTING,
+            arguments = listOf(navArgument("packageName") { type = NavType.StringType })
+        ) { entry ->
+            val pkg = entry.arguments?.getString("packageName").orEmpty()
+            val tunnelState by viewModel.tunnelState.collectAsStateWithLifecycle()
+            ConnectingScreen(
+                packageName = pkg,
+                tunnelState = tunnelState,
+                onStartConnection = { targetPkg ->
+                    viewModel.startConnectingAndLaunchTunnel(context, targetPkg)
+                },
+                onBackToHome = {
+                    savedTabPage = 0
+                    navController.popBackStack(PingHookRoutes.MAIN_TABS, inclusive = false)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainTabsScreen(
+    viewModel: MainViewModel,
+    initialPage: Int,
+    onPageSettled: (Int) -> Unit,
+    onAddGamesClick: () -> Unit,
+    onGameClick: (String) -> Unit,
+    onStopTunnelClick: () -> Unit
+) {
+    val colors = LocalPingHookColors.current
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, 1), pageCount = { 2 })
+
+    LaunchedEffect(pagerState.settledPage) {
+        onPageSettled(pagerState.settledPage)
+    }
+
+    val selectTab: (Int) -> Unit = { targetPage ->
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(
+                page = targetPage,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    BackHandler(enabled = pagerState.currentPage != 0) {
+        selectTab(0)
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
     ) {
-        val useRail = showMainNav && maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (useRail) {
                 PingHookNavigationRail(
-                    currentRoute = currentRoute,
-                    onSelectTab = { route ->
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
+                    currentPage = pagerState.currentPage,
+                    onSelectPage = selectTab
                 )
             }
 
@@ -246,146 +376,74 @@ fun PingHookRootNavigation(
                 containerColor = colors.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    if (showMainNav && !useRail) {
+                    if (!useRail) {
                         PingHookBottomBar(
-                            currentRoute = currentRoute,
-                            onSelectTab = { route ->
-                                navController.navigate(route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            currentPage = pagerState.currentPage,
+                            currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                            onSelectPage = selectTab
                         )
                     }
                 }
             ) { innerPadding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = PingHookRoutes.HOME,
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                ) {
-                    composable(PingHookRoutes.HOME) {
-                        HomeScreen(
-                            games = games,
-                            hasAnySavedGames = allSavedGames.isNotEmpty(),
-                            searchQuery = homeSearchQuery,
-                            sortMode = sortMode,
-                            tunnelState = tunnelState,
-                            transportType = transportType,
-                            lowLatencyWifiEnabled = settings.lowLatencyWifiEnabled,
-                            onSearchQueryChange = viewModel::setHomeSearchQuery,
-                            onSortModeChange = viewModel::setSortMode,
-                            onAddGamesClick = {
-                                navController.navigate(PingHookRoutes.ADD_GAMES)
-                            },
-                            onGameClick = { pkg ->
-                                navController.navigate(PingHookRoutes.gameDetail(pkg))
-                            },
-                            onStopTunnelClick = {
-                                viewModel.stopTunnel(context)
-                            },
-                            modifier = Modifier.statusBarsPadding()
-                        )
-                    }
+                        .testTag("main_tabs_pager")
+                ) { page ->
+                    when (page) {
+                        0 -> {
+                            val games by viewModel.games.collectAsStateWithLifecycle()
+                            val allSavedGames by viewModel.allSavedGames.collectAsStateWithLifecycle()
+                            val homeSearchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
+                            val sortMode by viewModel.sortMode.collectAsStateWithLifecycle()
+                            val tunnelState by viewModel.tunnelState.collectAsStateWithLifecycle()
+                            val transportType by viewModel.transportType.collectAsStateWithLifecycle()
+                            val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-                    composable(PingHookRoutes.SETTINGS) {
-                        SettingsScreen(
-                            settings = settings,
-                            customDnsProfiles = customDnsProfiles,
-                            relayProfiles = relayProfiles,
-                            onThemeModeChange = viewModel::setThemeMode,
-                            onAccentOptionChange = viewModel::setAccentOption,
-                            onLanguageOptionChange = viewModel::setLanguageOption,
-                            onDefaultProtocolChange = viewModel::setDefaultProtocol,
-                            onToggleLowLatencyWifi = viewModel::setLowLatencyWifiEnabled,
-                            onToggleAutoNetworkSwitch = viewModel::setAutoNetworkSwitchEnabled,
-                            onAddCustomDns = viewModel::addCustomDns,
-                            onDeleteCustomDns = viewModel::deleteCustomDns,
-                            onAddSocks5Relay = viewModel::addSocks5Relay,
-                            onImportWireGuardRelay = viewModel::importWireGuardRelay,
-                            onTestRelay = viewModel::testRelay,
-                            onDeleteRelay = viewModel::deleteRelay,
-                            modifier = Modifier.statusBarsPadding()
-                        )
-                    }
+                            HomeScreen(
+                                games = games,
+                                hasAnySavedGames = allSavedGames.isNotEmpty(),
+                                searchQuery = homeSearchQuery,
+                                sortMode = sortMode,
+                                tunnelState = tunnelState,
+                                transportType = transportType,
+                                lowLatencyWifiEnabled = settings.lowLatencyWifiEnabled,
+                                onSearchQueryChange = viewModel::setHomeSearchQuery,
+                                onSortModeChange = viewModel::setSortMode,
+                                onAddGamesClick = onAddGamesClick,
+                                onGameClick = onGameClick,
+                                onStopTunnelClick = onStopTunnelClick,
+                                modifier = Modifier.statusBarsPadding()
+                            )
+                        }
 
-                    composable(PingHookRoutes.ADD_GAMES) {
-                        AddGamesScreen(
-                            uiState = addGamesState,
-                            onLoadApps = viewModel::loadInstalledApps,
-                            onSearchChange = viewModel::updateAddGamesSearch,
-                            onFilterChange = viewModel::setGamesOnlyFilter,
-                            onToggleApp = viewModel::toggleAppSelection,
-                            onSaveSelected = {
-                                viewModel.saveSelectedGames {
-                                    navController.popBackStack()
-                                }
-                            },
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
+                        else -> {
+                            val settings by viewModel.settings.collectAsStateWithLifecycle()
+                            val customDnsProfiles by viewModel.customDnsProfiles.collectAsStateWithLifecycle()
+                            val relayProfiles by viewModel.relayProfiles.collectAsStateWithLifecycle()
 
-                    composable(
-                        route = PingHookRoutes.GAME_DETAIL,
-                        arguments = listOf(navArgument("packageName") { type = NavType.StringType })
-                    ) { entry ->
-                        val pkg = entry.arguments?.getString("packageName").orEmpty()
-                        val game by viewModel.observeGame(pkg).collectAsStateWithLifecycle(initialValue = null)
-                        val liveMetrics = metricsByPackage[pkg]
-                        val regionPings = regionPingsByPackage[pkg].orEmpty()
-
-                        GameDetailScreen(
-                            game = game,
-                            liveMetrics = liveMetrics,
-                            customDnsProfiles = customDnsProfiles,
-                            regionPings = regionPings,
-                            isScanningRegions = isScanningRegions,
-                            dnsRaceResults = dnsRaceResults,
-                            isRacingDns = isRacingDns,
-                            relayProfiles = relayProfiles,
-                            tunnelState = tunnelState,
-                            onTestPing = viewModel::runPingTest,
-                            onScanRegions = viewModel::scanRegions,
-                            onRaceDns = viewModel::raceAllDns,
-                            onSelectDns = viewModel::updateGameDnsPreset,
-                            onSelectProtocol = viewModel::updateGameProtocol,
-                            onToggleIsolated = viewModel::updateGameIsolatedTunnel,
-                            onToggleSplitDns = viewModel::updateGameSplitDns,
-                            onSelectRelay = viewModel::updateGameRelay,
-                            onDeleteGame = { deletedPkg ->
-                                viewModel.removeGame(deletedPkg) {
-                                    navController.popBackStack()
-                                }
-                            },
-                            onStartTunnelConfirmed = { targetPkg ->
-                                viewModel.startConnectingAndLaunchTunnel(context, targetPkg)
-                                navController.navigate(PingHookRoutes.connecting(targetPkg))
-                            },
-                            onStopTunnel = { viewModel.stopTunnel(context) },
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-
-                    composable(
-                        route = PingHookRoutes.CONNECTING,
-                        arguments = listOf(navArgument("packageName") { type = NavType.StringType })
-                    ) { entry ->
-                        val pkg = entry.arguments?.getString("packageName").orEmpty()
-                        ConnectingScreen(
-                            packageName = pkg,
-                            tunnelState = tunnelState,
-                            onStartConnection = { targetPkg ->
-                                viewModel.startConnectingAndLaunchTunnel(context, targetPkg)
-                            },
-                            onBackToHome = {
-                                navController.popBackStack(PingHookRoutes.HOME, inclusive = false)
-                            }
-                        )
+                            SettingsScreen(
+                                settings = settings,
+                                customDnsProfiles = customDnsProfiles,
+                                relayProfiles = relayProfiles,
+                                onThemeModeChange = viewModel::setThemeMode,
+                                onAccentOptionChange = viewModel::setAccentOption,
+                                onLanguageOptionChange = viewModel::setLanguageOption,
+                                onDefaultProtocolChange = viewModel::setDefaultProtocol,
+                                onToggleLowLatencyWifi = viewModel::setLowLatencyWifiEnabled,
+                                onToggleAutoNetworkSwitch = viewModel::setAutoNetworkSwitchEnabled,
+                                onAddCustomDns = viewModel::addCustomDns,
+                                onDeleteCustomDns = viewModel::deleteCustomDns,
+                                onAddSocks5Relay = viewModel::addSocks5Relay,
+                                onImportWireGuardRelay = viewModel::importWireGuardRelay,
+                                onTestRelay = viewModel::testRelay,
+                                onDeleteRelay = viewModel::deleteRelay,
+                                modifier = Modifier.statusBarsPadding()
+                            )
+                        }
                     }
                 }
             }
@@ -395,41 +453,60 @@ fun PingHookRootNavigation(
 
 @Composable
 private fun PingHookBottomBar(
-    currentRoute: String?,
-    onSelectTab: (String) -> Unit
+    currentPage: Int,
+    currentPageOffsetFraction: Float,
+    onSelectPage: (Int) -> Unit
 ) {
     val colors = LocalPingHookColors.current
     Surface(
         color = colors.bottomBar,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column {
+        Column(modifier = Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = colors.border)
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .height(64.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
             ) {
-                BottomNavTabItem(
-                    label = stringResource(R.string.nav_home),
-                    selected = currentRoute == PingHookRoutes.HOME,
-                    selectedIcon = Icons.Rounded.Home,
-                    unselectedIcon = Icons.Outlined.Home,
-                    onClick = { onSelectTab(PingHookRoutes.HOME) },
-                    testTag = "nav_home_tab",
-                    modifier = Modifier.weight(1f)
-                )
-                BottomNavTabItem(
-                    label = stringResource(R.string.nav_settings),
-                    selected = currentRoute == PingHookRoutes.SETTINGS,
-                    selectedIcon = Icons.Rounded.Settings,
-                    unselectedIcon = Icons.Outlined.Settings,
-                    onClick = { onSelectTab(PingHookRoutes.SETTINGS) },
-                    testTag = "nav_settings_tab",
-                    modifier = Modifier.weight(1f)
+                val tabWidth = maxWidth / 2
+                val indicatorWidth = 48.dp
+                val progress = (currentPage + currentPageOffsetFraction).coerceIn(0f, 1f)
+                val indicatorOffset = (tabWidth - indicatorWidth) / 2 + (tabWidth * progress)
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BottomNavTabItem(
+                        label = stringResource(R.string.nav_home),
+                        selected = currentPage == 0,
+                        selectedIcon = Icons.Rounded.Home,
+                        unselectedIcon = Icons.Outlined.Home,
+                        onClick = { onSelectPage(0) },
+                        testTag = "nav_home_tab",
+                        modifier = Modifier.weight(1f)
+                    )
+                    BottomNavTabItem(
+                        label = stringResource(R.string.nav_settings),
+                        selected = currentPage == 1,
+                        selectedIcon = Icons.Rounded.Settings,
+                        unselectedIcon = Icons.Outlined.Settings,
+                        onClick = { onSelectPage(1) },
+                        testTag = "nav_settings_tab",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = indicatorOffset)
+                        .width(indicatorWidth)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                        .background(colors.accent)
                 )
             }
         }
@@ -447,7 +524,11 @@ private fun BottomNavTabItem(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalPingHookColors.current
-    val tint = if (selected) colors.accent else colors.textSecondary
+    val tint by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.textSecondary,
+        animationSpec = tween(durationMillis = 180),
+        label = "bottom_nav_tint"
+    )
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -473,23 +554,13 @@ private fun BottomNavTabItem(
                 color = tint
             )
         }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .width(44.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                    .background(colors.accent)
-            )
-        }
     }
 }
 
 @Composable
 private fun PingHookNavigationRail(
-    currentRoute: String?,
-    onSelectTab: (String) -> Unit
+    currentPage: Int,
+    onSelectPage: (Int) -> Unit
 ) {
     val colors = LocalPingHookColors.current
     NavigationRail(
@@ -498,11 +569,11 @@ private fun PingHookNavigationRail(
     ) {
         Spacer(modifier = Modifier.height(16.dp))
         NavigationRailItem(
-            selected = currentRoute == PingHookRoutes.HOME,
-            onClick = { onSelectTab(PingHookRoutes.HOME) },
+            selected = currentPage == 0,
+            onClick = { onSelectPage(0) },
             icon = {
                 Icon(
-                    imageVector = if (currentRoute == PingHookRoutes.HOME) {
+                    imageVector = if (currentPage == 0) {
                         Icons.Rounded.Home
                     } else {
                         Icons.Outlined.Home
@@ -520,11 +591,11 @@ private fun PingHookNavigationRail(
             )
         )
         NavigationRailItem(
-            selected = currentRoute == PingHookRoutes.SETTINGS,
-            onClick = { onSelectTab(PingHookRoutes.SETTINGS) },
+            selected = currentPage == 1,
+            onClick = { onSelectPage(1) },
             icon = {
                 Icon(
-                    imageVector = if (currentRoute == PingHookRoutes.SETTINGS) {
+                    imageVector = if (currentPage == 1) {
                         Icons.Rounded.Settings
                     } else {
                         Icons.Outlined.Settings

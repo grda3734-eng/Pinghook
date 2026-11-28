@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.pinghook.rx7m2k"
+    applicationId = "com.rezacompany.pinghook"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

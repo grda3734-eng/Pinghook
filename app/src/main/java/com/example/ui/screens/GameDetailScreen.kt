@@ -53,7 +53,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -88,9 +87,12 @@ import com.example.data.model.RegionPingResult
 import com.example.data.model.RelayType
 import com.example.data.model.TunnelState
 import com.example.permissions.PermissionHelper
+import com.example.ui.components.AnimatedSegmentedSelector
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.PermissionRationaleDialog
+import com.example.ui.components.SegmentedOption
 import com.example.ui.components.SignalBarsIndicator
+import com.example.ui.components.pingHookSwitchColors
 import com.example.ui.theme.LocalPingHookColors
 import kotlinx.coroutines.launch
 
@@ -680,33 +682,20 @@ fun GameDetailScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary
                             )
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.surfaceElevated,
-                                border = BorderStroke(1.dp, colors.border)
-                            ) {
-                                Row(modifier = Modifier.padding(3.dp)) {
-                                    DnsProtocol.entries.forEach { option ->
-                                        val isSelected = protocol == option
-                                        Surface(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { onSelectProtocol(game, option) }
-                                                .testTag("protocol_${option.label}"),
-                                            shape = CircleShape,
-                                            color = if (isSelected) colors.accent else androidx.compose.ui.graphics.Color.Transparent
-                                        ) {
-                                            Text(
-                                                text = option.label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) colors.onAccent else colors.textSecondary,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            AnimatedSegmentedSelector(
+                                options = DnsProtocol.entries.map { option ->
+                                    SegmentedOption(
+                                        value = option,
+                                        label = option.label,
+                                        testTag = "protocol_${option.label}"
+                                    )
+                                },
+                                selected = protocol,
+                                onSelect = { onSelectProtocol(game, it) },
+                                modifier = Modifier.width(136.dp),
+                                height = 34.dp,
+                                textStyle = MaterialTheme.typography.labelMedium
+                            )
                         }
 
                         HorizontalDivider(
@@ -744,12 +733,7 @@ fun GameDetailScreen(
                                 checked = game.isolatedTunnel,
                                 onCheckedChange = { onToggleIsolated(game, it) },
                                 modifier = Modifier.testTag("isolated_tunnel_switch"),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                                    checkedTrackColor = colors.ctaGreen,
-                                    uncheckedThumbColor = colors.textSecondary,
-                                    uncheckedTrackColor = colors.surfaceElevated
-                                )
+                                colors = pingHookSwitchColors()
                             )
                         }
 
@@ -784,12 +768,7 @@ fun GameDetailScreen(
                                 checked = game.splitDnsEnabled,
                                 onCheckedChange = { onToggleSplitDns(game, it) },
                                 modifier = Modifier.testTag("split_dns_switch"),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                                    checkedTrackColor = colors.ctaGreen,
-                                    uncheckedThumbColor = colors.textSecondary,
-                                    uncheckedTrackColor = colors.surfaceElevated
-                                )
+                                colors = pingHookSwitchColors()
                             )
                         }
 

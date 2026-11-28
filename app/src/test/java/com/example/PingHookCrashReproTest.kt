@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import com.example.data.local.GameEntity
 import com.example.data.local.PingHookDatabase
 import kotlinx.coroutines.runBlocking
@@ -27,13 +30,22 @@ class PingHookCrashReproTest {
     @Test
     fun navigateToSettingsAndInteractDoesNotCrash() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("nav_settings_tab").performClick()
+        // Swipe pager like ViewPager2 from Home (0) -> Settings (1) and back
+        composeRule.onNodeWithTag("main_tabs_pager").performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("theme_LIGHT").performClick()
+        composeRule.onNodeWithTag("theme_LIGHT").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_SYSTEM").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("theme_DARK").performClick()
         composeRule.waitForIdle()
+
+        // Swipe back to Home and tap Settings tab to test animated tab jump
+        composeRule.onNodeWithTag("main_tabs_pager").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_settings_tab").performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("accent_cyan").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_default_protocol_row").performScrollTo().performClick()

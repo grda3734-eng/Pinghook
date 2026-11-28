@@ -85,43 +85,31 @@ fun RelayManagerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.surfaceElevated,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(modifier = Modifier.padding(4.dp)) {
-                        listOf(
-                            RelayType.SOCKS5 to stringResource(R.string.relay_add_socks5),
-                            RelayType.WIREGUARD_CONF to stringResource(R.string.relay_import_wg)
-                        ).forEach { (tab, label) ->
-                            val selected = selectedTab == tab
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        selectedTab = tab
-                                        wgError = false
-                                    }
-                                    .testTag("relay_tab_${tab.storageKey}"),
-                                shape = CircleShape,
-                                color = if (selected) colors.ctaGreen else androidx.compose.ui.graphics.Color.Transparent
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) colors.onAccent else colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                AnimatedSegmentedSelector(
+                    options = listOf(
+                        SegmentedOption(
+                            value = RelayType.SOCKS5,
+                            label = stringResource(R.string.relay_add_socks5),
+                            testTag = "relay_tab_${RelayType.SOCKS5.storageKey}"
+                        ),
+                        SegmentedOption(
+                            value = RelayType.WIREGUARD_CONF,
+                            label = stringResource(R.string.relay_import_wg),
+                            testTag = "relay_tab_${RelayType.WIREGUARD_CONF.storageKey}"
+                        )
+                    ),
+                    selected = selectedTab,
+                    onSelect = { tab ->
+                        selectedTab = tab
+                        wgError = false
+                    },
+                    pillColor = colors.ctaGreen,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 38.dp,
+                    textStyle = MaterialTheme.typography.labelMedium
+                )
+
+                val textFieldColors = pingHookTextFieldColors()
 
                 if (selectedTab == RelayType.SOCKS5) {
                     OutlinedTextField(
@@ -129,6 +117,7 @@ fun RelayManagerDialog(
                         onValueChange = { name = it },
                         label = { Text(stringResource(R.string.relay_name_hint)) },
                         singleLine = true,
+                        colors = textFieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("relay_name_input")
@@ -139,6 +128,7 @@ fun RelayManagerDialog(
                             onValueChange = { host = it },
                             label = { Text(stringResource(R.string.relay_host_hint)) },
                             singleLine = true,
+                            colors = textFieldColors,
                             modifier = Modifier
                                 .weight(2f)
                                 .testTag("relay_host_input")
@@ -149,6 +139,7 @@ fun RelayManagerDialog(
                             label = { Text(stringResource(R.string.relay_port_hint)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = textFieldColors,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("relay_port_input")
@@ -160,6 +151,7 @@ fun RelayManagerDialog(
                             onValueChange = { username = it },
                             label = { Text(stringResource(R.string.relay_user_hint)) },
                             singleLine = true,
+                            colors = textFieldColors,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -168,6 +160,7 @@ fun RelayManagerDialog(
                             label = { Text(stringResource(R.string.relay_pass_hint)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
+                            colors = textFieldColors,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -208,6 +201,7 @@ fun RelayManagerDialog(
                         onValueChange = { wgName = it },
                         label = { Text(stringResource(R.string.relay_name_hint)) },
                         singleLine = true,
+                        colors = textFieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("wg_name_input")
@@ -222,6 +216,7 @@ fun RelayManagerDialog(
                         minLines = 3,
                         maxLines = 6,
                         isError = wgError,
+                        colors = textFieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("wg_conf_input")

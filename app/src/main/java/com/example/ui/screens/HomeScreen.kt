@@ -419,7 +419,7 @@ private fun NetworkTransportPill(
     Surface(
         shape = CircleShape,
         color = colors.cardSurface,
-        border = BorderStroke(1.dp, tintColor.copy(alpha = 0.3f)),
+        border = BorderStroke(1.dp, tintColor.copy(alpha = if (colors.isDark) 0.35f else 0.5f)),
         modifier = Modifier.testTag("network_transport_pill")
     ) {
         Row(
@@ -437,7 +437,7 @@ private fun NetworkTransportPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = colors.textSecondary,
+                color = if (colors.isDark) colors.textSecondary else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

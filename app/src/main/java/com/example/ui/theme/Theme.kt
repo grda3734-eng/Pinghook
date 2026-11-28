@@ -69,7 +69,7 @@ fun PingHookTheme(
         AccentOption.ELECTRIC_PURPLE -> if (isDark) ElectricPurple else ElectricPurpleLight
     }
 
-    val onAccent = if (accentOption == AccentOption.ELECTRIC_PURPLE) {
+    val onAccent = if (!isDark || accentOption == AccentOption.ELECTRIC_PURPLE) {
         Color.White
     } else {
         Color(0xFF061B14)
@@ -99,17 +99,17 @@ fun PingHookTheme(
             background = LightBackground,
             cardSurface = LightSurface,
             surfaceElevated = LightSurfaceElevated,
-            bottomBar = LightSurface,
+            bottomBar = LightBottomBar,
             border = LightBorder,
             textPrimary = LightTextPrimary,
             textSecondary = LightTextSecondary,
             accent = accentColor,
             ctaGreen = if (accentOption == AccentOption.ELECTRIC_PURPLE) accentColor else NeonMintGreenLight,
-            onAccent = if (accentOption == AccentOption.ELECTRIC_PURPLE) Color.White else Color(0xFF051A13),
+            onAccent = Color.White,
             badgeBg = BadgeGreenBgLight,
             badgeText = BadgeGreenTextLight,
-            warning = AmberWarning,
-            error = CoralError
+            warning = AmberWarningLight,
+            error = CoralErrorLight
         )
     }
 
@@ -131,7 +131,7 @@ fun PingHookTheme(
     } else {
         lightColorScheme(
             primary = accentColor,
-            onPrimary = onAccent,
+            onPrimary = Color.White,
             secondary = NeonTealCyanLight,
             onSecondary = Color.White,
             background = LightBackground,
@@ -141,7 +141,7 @@ fun PingHookTheme(
             surfaceVariant = LightSurfaceElevated,
             onSurfaceVariant = LightTextSecondary,
             outline = LightBorder,
-            error = CoralError
+            error = CoralErrorLight
         )
     }
 
