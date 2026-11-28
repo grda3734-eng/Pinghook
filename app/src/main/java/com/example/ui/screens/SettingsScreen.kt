@@ -1,0 +1,1060 @@
+package com.example.ui.screens
+
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
+import com.example.data.local.RelayProfileEntity
+import com.example.data.local.UserSettings
+import com.example.data.model.AccentOption
+import com.example.data.model.DnsProtocol
+import com.example.data.model.DnsServerProfile
+import com.example.data.model.LanguageOption
+import com.example.data.model.ThemeMode
+import com.example.permissions.PermissionHelper
+import com.example.ui.components.PermissionRationaleDialog
+import com.example.ui.components.RelayManagerDialog
+import com.example.ui.theme.ElectricPurple
+import com.example.ui.theme.LocalPingHookColors
+import com.example.ui.theme.NeonMintGreen
+import com.example.ui.theme.NeonTealCyan
+import com.example.vpn.PingHookTileService
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(
+    settings: UserSettings,
+    customDnsProfiles: List<DnsServerProfile>,
+    relayProfiles: List<RelayProfileEntity> = emptyList(),
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onAccentOptionChange: (AccentOption) -> Unit,
+    onLanguageOptionChange: (LanguageOption) -> Unit,
+    onDefaultProtocolChange: (DnsProtocol) -> Unit,
+    onToggleLowLatencyWifi: (Boolean) -> Unit = {},
+    onToggleAutoNetworkSwitch: (Boolean) -> Unit = {},
+    onAddCustomDns: (name: String, dohUrl: String, dotHost: String, ip: String) -> Unit,
+    onDeleteCustomDns: (Int) -> Unit,
+    onAddSocks5Relay: (name: String, host: String, port: Int, user: String, pass: String) -> Unit = { _, _, _, _, _ -> },
+    onImportWireGuardRelay: (name: String, rawConf: String) -> Boolean = { _, _ -> false },
+    onTestRelay: (RelayProfileEntity) -> Unit = {},
+    onDeleteRelay: (Int) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalPingHookColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(PermissionHelper.isIgnoringBatteryOptimizations(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isBatteryUnrestricted = PermissionHelper.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val batteryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        isBatteryUnrestricted = PermissionHelper.isIgnoringBatteryOptimizations(context)
+    }
+
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showCustomDnsDialog by remember { mutableStateOf(false) }
+    var showRelayDialog by remember { mutableStateOf(false) }
+    var showBatteryDialog by remember { mutableStateOf(false) }
+    var showQuickTileManualDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val tileAddedMsg = stringResource(R.string.quick_tile_added)
+    val tileAlreadyMsg = stringResource(R.string.quick_tile_already)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = colors.ctaGreen,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Section 1: Appearance & Language
+            SettingsGroupCard(title = stringResource(R.string.section_appearance_language)) {
+                // App Theme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.app_theme),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Row(modifier = Modifier.padding(3.dp)) {
+                            val options = listOf(
+                                ThemeMode.DARK to stringResource(R.string.theme_dark),
+                                ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                                ThemeMode.SYSTEM to stringResource(R.string.theme_system)
+                            )
+                            options.forEach { (mode, label) ->
+                                val selected = settings.themeMode == mode
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { onThemeModeChange(mode) }
+                                        .testTag("theme_${mode.storageKey}"),
+                                    shape = CircleShape,
+                                    color = if (selected) colors.accent else Color.Transparent
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) colors.onAccent else colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                // Accent Color
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.ColorLens,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.accent_color),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccentSwatch(
+                            swatchColor = NeonTealCyan,
+                            selected = settings.accentOption == AccentOption.TEAL_CYAN,
+                            onClick = { onAccentOptionChange(AccentOption.TEAL_CYAN) },
+                            testTag = "accent_cyan"
+                        )
+                        AccentSwatch(
+                            swatchColor = NeonMintGreen,
+                            selected = settings.accentOption == AccentOption.NEON_GREEN,
+                            onClick = { onAccentOptionChange(AccentOption.NEON_GREEN) },
+                            testTag = "accent_green"
+                        )
+                        AccentSwatch(
+                            swatchColor = ElectricPurple,
+                            selected = settings.accentOption == AccentOption.ELECTRIC_PURPLE,
+                            onClick = { onAccentOptionChange(AccentOption.ELECTRIC_PURPLE) },
+                            testTag = "accent_purple"
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                // Language
+                SettingsClickableRow(
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(R.string.language_label),
+                    trailingValue = if (settings.languageOption == LanguageOption.AUTO) {
+                        stringResource(R.string.language_auto)
+                    } else {
+                        settings.languageOption.nativeLabel
+                    },
+                    onClick = { showLanguageDialog = true },
+                    testTag = "settings_language_row"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Section 2: Tunnel & Network
+            SettingsGroupCard(title = stringResource(R.string.section_tunnel_network)) {
+                // Default Encryption
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            val next = if (settings.defaultProtocol == DnsProtocol.DOH) {
+                                DnsProtocol.DOT
+                            } else {
+                                DnsProtocol.DOH
+                            }
+                            onDefaultProtocolChange(next)
+                        }
+                        .padding(vertical = 10.dp)
+                        .testTag("settings_default_protocol_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.default_encryption),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.badgeBg
+                    ) {
+                        Text(
+                            text = if (settings.defaultProtocol == DnsProtocol.DOH) {
+                                stringResource(R.string.doh_encrypted)
+                            } else {
+                                stringResource(R.string.dot_encrypted)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.badgeText,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Custom DNS Manager
+                SettingsClickableRow(
+                    icon = Icons.Rounded.Dns,
+                    title = stringResource(R.string.custom_dns_manager),
+                    trailingValue = if (customDnsProfiles.isEmpty()) {
+                        stringResource(R.string.add_custom_dns)
+                    } else {
+                        stringResource(R.string.custom_dns_count, customDnsProfiles.size)
+                    },
+                    onClick = { showCustomDnsDialog = true },
+                    testTag = "settings_custom_dns_row"
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Battery Optimization
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showBatteryDialog = true }
+                        .padding(vertical = 10.dp)
+                        .testTag("settings_battery_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.battery_optimization),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isBatteryUnrestricted) colors.badgeBg else colors.warning.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = if (isBatteryUnrestricted) {
+                                    stringResource(R.string.battery_unrestricted)
+                                } else {
+                                    stringResource(R.string.battery_optimized)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isBatteryUnrestricted) colors.badgeText else colors.warning,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Gaming Relay Manager
+                SettingsClickableRow(
+                    icon = Icons.Rounded.Router,
+                    title = stringResource(R.string.relay_manager_title),
+                    trailingValue = if (relayProfiles.isEmpty()) {
+                        stringResource(R.string.relay_manager_subtitle)
+                    } else {
+                        stringResource(R.string.relay_count, relayProfiles.size)
+                    },
+                    onClick = { showRelayDialog = true },
+                    testTag = "settings_relay_manager_row"
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Wi-Fi Low-Latency Lock
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.Wifi,
+                    title = stringResource(R.string.wifi_low_latency_title),
+                    subtitle = stringResource(R.string.wifi_low_latency_desc),
+                    checked = settings.lowLatencyWifiEnabled,
+                    onCheckedChange = onToggleLowLatencyWifi,
+                    testTag = "settings_low_latency_wifi_switch"
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Auto-Switch on Network Change
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.SwapHoriz,
+                    title = stringResource(R.string.auto_network_switch_title),
+                    subtitle = stringResource(R.string.auto_network_switch_desc),
+                    checked = settings.autoNetworkSwitchEnabled,
+                    onCheckedChange = onToggleAutoNetworkSwitch,
+                    testTag = "settings_auto_network_switch"
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                // Quick Settings Tile
+                SettingsClickableRow(
+                    icon = Icons.Rounded.DashboardCustomize,
+                    title = stringResource(R.string.quick_tile_title),
+                    trailingValue = stringResource(R.string.quick_tile_action),
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            try {
+                                val statusBar = context.getSystemService(StatusBarManager::class.java)
+                                if (statusBar != null) {
+                                    statusBar.requestAddTileService(
+                                        ComponentName(context, PingHookTileService::class.java),
+                                        context.getString(R.string.app_name),
+                                        AndroidIcon.createWithResource(context, R.drawable.ic_stat_pinghook),
+                                        context.mainExecutor
+                                    ) { result ->
+                                        scope.launch {
+                                            when (result) {
+                                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                                                    snackbarHostState.showSnackbar(tileAddedMsg)
+                                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                                                    snackbarHostState.showSnackbar(tileAlreadyMsg)
+                                                else -> showQuickTileManualDialog = true
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    showQuickTileManualDialog = true
+                                }
+                            } catch (_: Exception) {
+                                showQuickTileManualDialog = true
+                            }
+                        } else {
+                            showQuickTileManualDialog = true
+                        }
+                    },
+                    testTag = "settings_quick_tile_row"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Section 3: About PingHook
+            SettingsGroupCard(title = stringResource(R.string.section_about)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.version_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.version_value),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                SettingsClickableRow(
+                    icon = Icons.Rounded.PrivacyTip,
+                    title = stringResource(R.string.privacy_policy),
+                    trailingValue = "",
+                    onClick = { showPrivacyDialog = true },
+                    testTag = "settings_privacy_row"
+                )
+
+                HorizontalDivider(
+                    color = colors.border,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+
+                SettingsClickableRow(
+                    icon = Icons.Rounded.FavoriteBorder,
+                    title = stringResource(R.string.about_us),
+                    trailingValue = "",
+                    onClick = { showAboutDialog = true },
+                    testTag = "settings_about_row"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        )
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = colors.cardSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.select_language_title),
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.height(320.dp)
+                ) {
+                    items(LanguageOption.entries) { option ->
+                        val isSelected = settings.languageOption == option
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onLanguageOptionChange(option)
+                                    showLanguageDialog = false
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) colors.badgeBg else colors.surfaceElevated,
+                            border = BorderStroke(1.dp, if (isSelected) colors.ctaGreen else colors.border)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (option == LanguageOption.AUTO) {
+                                        stringResource(R.string.language_auto)
+                                    } else {
+                                        option.nativeLabel
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = colors.ctaGreen
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(stringResource(R.string.close), color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showCustomDnsDialog) {
+        CustomDnsManagerDialog(
+            customDnsProfiles = customDnsProfiles,
+            onAdd = onAddCustomDns,
+            onDelete = onDeleteCustomDns,
+            onDismiss = { showCustomDnsDialog = false }
+        )
+    }
+
+    if (showRelayDialog) {
+        RelayManagerDialog(
+            relayProfiles = relayProfiles,
+            onAddSocks5Relay = onAddSocks5Relay,
+            onImportWireGuardRelay = onImportWireGuardRelay,
+            onTestRelay = onTestRelay,
+            onDeleteRelay = onDeleteRelay,
+            onDismiss = { showRelayDialog = false }
+        )
+    }
+
+    if (showQuickTileManualDialog) {
+        AlertDialog(
+            onDismissRequest = { showQuickTileManualDialog = false },
+            containerColor = colors.cardSurface,
+            title = { Text(stringResource(R.string.quick_tile_title), color = colors.textPrimary) },
+            text = { Text(stringResource(R.string.quick_tile_manual_hint), color = colors.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = { showQuickTileManualDialog = false }) {
+                    Text(stringResource(R.string.close), color = colors.ctaGreen)
+                }
+            }
+        )
+    }
+
+    if (showBatteryDialog) {
+        PermissionRationaleDialog(
+            title = stringResource(R.string.perm_battery_title),
+            description = stringResource(R.string.perm_battery_desc),
+            onAllow = {
+                showBatteryDialog = false
+                try {
+                    batteryLauncher.launch(PermissionHelper.buildBatteryOptimizationIntent(context))
+                } catch (_: Exception) {
+                }
+            },
+            onDismiss = { showBatteryDialog = false }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = colors.cardSurface,
+            title = { Text(stringResource(R.string.privacy_policy), color = colors.textPrimary) },
+            text = { Text(stringResource(R.string.privacy_policy_body), color = colors.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(stringResource(R.string.close), color = colors.ctaGreen)
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = colors.cardSurface,
+            title = { Text(stringResource(R.string.about_us), color = colors.textPrimary) },
+            text = { Text(stringResource(R.string.about_us_body), color = colors.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text(stringResource(R.string.close), color = colors.ctaGreen)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val colors = LocalPingHookColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.cardSurface,
+        border = BorderStroke(1.dp, colors.border)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsClickableRow(
+    icon: ImageVector,
+    title: String,
+    trailingValue: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalPingHookColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (trailingValue.isNotBlank()) {
+                Text(
+                    text = trailingValue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val colors = LocalPingHookColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = colors.ctaGreen,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.surfaceElevated
+            )
+        )
+    }
+}
+
+@Composable
+private fun AccentSwatch(
+    swatchColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalPingHookColors.current
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(swatchColor)
+            .border(
+                width = if (selected) 2.5.dp else 0.dp,
+                color = if (selected) colors.textPrimary else Color.Transparent,
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = Color(0xFF071A13),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomDnsManagerDialog(
+    customDnsProfiles: List<DnsServerProfile>,
+    onAdd: (name: String, dohUrl: String, dotHost: String, ip: String) -> Unit,
+    onDelete: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalPingHookColors.current
+    var name by remember { mutableStateOf("") }
+    var dohUrl by remember { mutableStateOf("") }
+    var dotHost by remember { mutableStateOf("") }
+    var primaryIp by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.custom_dns_dialog_title),
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.dns_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = dohUrl,
+                    onValueChange = { dohUrl = it },
+                    label = { Text(stringResource(R.string.dns_doh_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = dotHost,
+                    onValueChange = { dotHost = it },
+                    label = { Text(stringResource(R.string.dns_dot_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = primaryIp,
+                    onValueChange = { primaryIp = it },
+                    label = { Text(stringResource(R.string.dns_ip_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        if (name.isNotBlank() && (dohUrl.isNotBlank() || dotHost.isNotBlank() || primaryIp.isNotBlank())) {
+                            onAdd(name, dohUrl, dotHost, primaryIp)
+                            name = ""
+                            dohUrl = ""
+                            dotHost = ""
+                            primaryIp = ""
+                        }
+                    },
+                    enabled = name.isNotBlank() && (dohUrl.isNotBlank() || dotHost.isNotBlank() || primaryIp.isNotBlank()),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.ctaGreen,
+                        contentColor = colors.onAccent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.add_dns_button), fontWeight = FontWeight.Bold)
+                }
+
+                HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 4.dp))
+
+                if (customDnsProfiles.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_custom_dns),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                } else {
+                    customDnsProfiles.forEach { profile ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = profile.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = profile.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { profile.customEntityId?.let(onDelete) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.delete_cd),
+                                        tint = colors.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close), color = colors.textSecondary)
+            }
+        }
+    )
+}
